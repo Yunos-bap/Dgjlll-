@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stadion-teller med lyd</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: white;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        button {
+            padding: 20px 40px;
+            font-size: 24px;
+            cursor: pointer;
+            background: #2ecc71;
+            color: white;
+            border: none;
+            border-radius: 10px;
+        }
+
+        #dashboard {
+            width: 100%;
+            background: #f0f0f0;
+            display: flex;
+            justify-content: space-around;
+            padding: 20px 0;
+            border-bottom: 2px solid #ccc;
+        }
+
+        .count {
+            font-size: 2.5rem;
+            font-weight: bold;
+        }
+
+        #stage {
+            position: relative;
+            width: 100vw;
+            height: calc(100vh - 120px);
+        }
+
+        .figure-container {
+            position: absolute;
+            transition: opacity 0.5s;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="overlay">
+        <button onclick="startApp()">Start Stadion-teller</button>
+    </div>
+
+    <div id="dashboard">
+        <div style="text-align:center"><h2>Barn</h2><div id="count-barn" class="count">0</div></div>
+        <div style="text-align:center"><h2>Voksne</h2><div id="count-voksen" class="count">0</div></div>
+        <div style="text-align:center"><h2>Pensjonister</h2><div id="count-pensjonist" class="count">0</div></div>
+    </div>
+
+    <div id="stage"></div>
+
+    <script>
+        const stage = document.getElementById('stage');
+        let counts = { barn: 0, voksen: 0, pensjonist: 0 };
+        let audioCtx;
+
+        // Funksjon for å lage "Dun Dun" (Trompet-aktig)
+        function playDunDun() {
+            playTone(440, "sawtooth", 0.1); // Første dun
+            setTimeout(() => playTone(349, "sawtooth", 0.3), 150); // Andre dun
+        }
+
+        // Funksjon for å lage "Dam Dam" (Dypere/Tung)
+        function playDamDam() {
+            playTone(110, "sine", 0.2); // Første dam
+            setTimeout(() => playTone(82, "sine", 0.4), 200); // Andre dam
+        }
+
+        function playTone(freq, type, duration) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        const figures = [
+            { name: 'barn', html: '<svg width="100" height="150" viewBox="0 0 100 150"><circle cx="50" cy="40" r="15" fill="#FFDBAC" /><rect x="40" y="55" width="20" height="40" fill="#add8e6" /><path d="M25,50 L20,35 L30,35 Z" fill="#D2B48C" /><circle cx="25" cy="30" r="6" fill="#ff69b4" /><line x1="45" y1="95" x2="45" y2="120" stroke="black" stroke-width="3" /><line x1="55" y1="95" x2="55" y2="120" stroke="black" stroke-width="3" /></svg>' },
+            { name: 'voksen', html: '<svg width="100" height="150" viewBox="0 0 100 150"><circle cx="50" cy="30" r="15" fill="#F1C27D" /><path d="M35,45 Q50,45 65,45 L70,90 Q50,95 30,90 Z" fill="#9b59b6" /><path d="M35,60 L20,70 L35,80" fill="none" stroke="black" stroke-width="3" /><path d="M65,60 L80,70 L65,80" fill="none" stroke="black" stroke-width="3" /><line x1="45" y1="95" x2="45" y2="135" stroke="black" stroke-width="3" /><line x1="55" y1="95" x2="55" y2="135" stroke="black" stroke-width="3" /></svg>' },
+            { name: 'pensjonist', html: '<svg width="100" height="150" viewBox="0 0 100 150"><circle cx="55" cy="35" r="15" fill="#E0AC69" /><path d="M55,50 L45,95" stroke="black" stroke-width="4" fill="none" /><line x1="35" y1="90" x2="35" y2="130" stroke="#8B4513" stroke-width="4" /><line x1="45" y1="95" x2="40" y2="130" stroke="black" stroke-width="3" /><line x1="55" y1="95" x2="55" y2="130" stroke="black" stroke-width="3" /></svg>' }
+        ];
+
+        function spawnFigure() {
+            const figureData = figures[Math.floor(Math.random() * figures.length)];
+            const container = document.createElement('div');
+            container.className = 'figure-container';
+            container.innerHTML = figureData.html;
+            
+            container.style.left = Math.random() * (window.innerWidth - 100) + 'px';
+            container.style.top = Math.random() * (window.innerHeight - 250) + 'px';
+
+            stage.appendChild(container);
+            
+            // "Dun Dun" når de dukker opp
+            playDunDun();
+            
+            counts[figureData.name]++;
+            document.getElementById('count-' + figureData.name).innerText = counts[figureData.name];
+
+            // Forsvinner etter 10 sekunder
+            setTimeout(() => {
+                container.style.opacity = '0';
+                // "Dam Dam" når de blir borte
+                playDamDam();
+                
+                setTimeout(() => {
+                    container.remove();
+                    // 5 sekunder pause før neste
+                    setTimeout(spawnFigure, 5000);
+                }, 500);
+            }, 10000);
+        }
+
+        function startApp() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            document.getElementById('overlay').style.display = 'none';
+            spawnFigure();
+        }
+    </script>
+</body>
+</html>
